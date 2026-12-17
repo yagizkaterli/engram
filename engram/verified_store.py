@@ -94,18 +94,15 @@ class VerifiedMemoryStore:
         out_blob = json.dumps(output, separators=(",", ":"), ensure_ascii=False)
         meta_blob = json.dumps(meta or {}, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         with self._lock:
-            row = self._db.execute(
-                "SELECT score FROM champions WHERE task_signature=? AND cartridge_id=? AND verifier_hash=?",
-                (task_signature, cartridge_id, verifier_hash),
-            ).fetchone()
-            if row is not None and float(row[0]) >= float(score):
-                return False
-            self._db.execute(
-                "INSERT OR REPLACE INTO champions(task_signature,cartridge_id,verifier_hash,score,output,meta,updated_at)"
-                " VALUES(?,?,?,?,?,?,?)",
+            cursor = self._db.execute(
+                "INSERT INTO champions(task_signature,cartridge_id,verifier_hash,score,output,meta,updated_at)"
+                " VALUES(?,?,?,?,?,?,?)"
+                " ON CONFLICT(task_signature,cartridge_id,verifier_hash) DO UPDATE SET"
+                " score=excluded.score, output=excluded.output, meta=excluded.meta, updated_at=excluded.updated_at"
+                " WHERE excluded.score > champions.score",
                 (task_signature, cartridge_id, verifier_hash, float(score), out_blob, meta_blob, now),
             )
-            return True
+            return cursor.rowcount == 1
 
     def get_champion(
         self,
