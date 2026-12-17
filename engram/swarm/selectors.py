@@ -152,3 +152,19 @@ class BlochTapSelector(MajoritySelector):
             "residual": residual,
             "converged": residual < 1e-8,
         }
+
+
+class EvidenceDiversitySelector(MajoritySelector):
+    """Discount overlapping evidence; overlap is not calibrated error correlation."""
+
+    def weights(self, rows):
+        weights = []
+        for i, candidate in enumerate(rows):
+            redundancy = fsum(
+                len(candidate.invariants & other.invariants)
+                / len(candidate.invariants | other.invariants)
+                for j, other in enumerate(rows)
+                if i != j and candidate.invariants and other.invariants
+            )
+            weights.append(exp(candidate.quality) / (1 + redundancy))
+        return weights, {}
